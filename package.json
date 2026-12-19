@@ -1,0 +1,19 @@
+{
+  "name": "doimus-meross",
+  "version": "0.0.3",
+  "description": "Doimus plugin for Meross smart devices via local HTTP API",
+  "license": "MIT",
+  "author": "Matteo Crippa",
+  "main": "index.js",
+  "doimus": {
+    "type": "native",
+    "test_action": "testConfig"
+  },
+  "dependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/doimushome/doimus-meross.git"
+  },
+  "bugs": "https://github.com/doimushome/doimus-meross/issues",
+  "homepage": "https://github.com/doimushome/doimus-meross#readme"
+}
