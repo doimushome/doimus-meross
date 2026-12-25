@@ -349,22 +349,30 @@ async function testConfig() {
 // The subnets to try, most likely first. The host's own interfaces name
 // the real LAN on a host that shares its network namespace (production runs
 // network_mode: host); the well-known home ranges are the fallback for a
-// container that only sees a docker bridge.
-function detectSubnets() {
+// container that only sees a docker bridge. The subnet this process sits on
+// is skipped: there is no point sweeping it, the devices we are looking for
+// are somewhere else.
+function discoverableSubnets() {
+  const interfaces = os.networkInterfaces();
+  let own = null;
   const set = new Set();
-  for (const name of Object.keys(os.networkInterfaces())) {
-    if (/^(lo|docker\d*|br-|veth|virbr)/.test(name)) continue;
-    for (const address of os.networkInterfaces()[name] || []) {
-      if (address.family !== "IPv4" && address.family !== 4) continue;
-      if (address.internal) continue;
-      if (!isPrivateIPv4(address.address)) continue;
-      set.add(address.address.replace(/\.\d+$/, ""));
+  for (const [name, addresses] of Object.entries(interfaces)) {
+    const discoverable = !/^(lo|docker\d*|br-|veth|virbr)/.test(name);
+    for (const iface of addresses || []) {
+      if (iface.family === "IPv4" && !iface.internal && own === null) {
+        own = iface.address.replace(/\.\d+$/, "");
+      }
+      if (!discoverable) continue;
+      if (iface.family !== "IPv4" && iface.family !== 4) continue;
+      if (iface.internal) continue;
+      if (!isPrivateIPv4(iface.address)) continue;
+      set.add(iface.address.replace(/\.\d+$/, ""));
     }
   }
   for (const p of ["192.168.1", "192.168.0", "192.168.2", "10.0.0", "10.0.1"]) {
     set.add(p);
   }
-  return Array.from(set);
+  return Array.from(set).filter((prefix) => prefix !== own);
 }
 
 // RFC 1918 private ranges only — a public address is never the LAN.
@@ -374,19 +382,6 @@ function isPrivateIPv4(address) {
   const in172 = octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31;
   const in192 = octets[0] === 192 && octets[1] === 168;
   return in10 || in172 || in192;
-}
-
-// The subnet this process sits on — there is no point sweeping it, the
-// devices we are looking for are somewhere else.
-function ownSubnet() {
-  for (const name of Object.keys(os.networkInterfaces())) {
-    for (const iface of os.networkInterfaces()[name] || []) {
-      if (iface.family === "IPv4" && !iface.internal) {
-        return iface.address.replace(/\.\d+$/, "");
-      }
-    }
-  }
-  return null;
 }
 
 async function probeMeross(ip, userKey) {
@@ -408,8 +403,7 @@ async function probeMeross(ip, userKey) {
 const DEFAULT_BUDGET_MS = 14000;
 
 async function discoverMerossCandidates(userKey, budgetMs = DEFAULT_BUDGET_MS) {
-  const own = ownSubnet();
-  const prefixes = detectSubnets().filter((p) => p !== own);
+  const prefixes = discoverableSubnets();
 
   const BATCH = 32;
   const deadline = Date.now() + budgetMs;
